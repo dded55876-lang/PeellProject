@@ -1069,71 +1069,71 @@ class Dota2Helper(ctk.CTk):
         hero_name = result["hero"]
         data = result["data"]
 
-        text = f"СБОРКА НА {hero_name.upper()}\n\n"
+        for child in self.build_visual.winfo_children():
+            child.destroy()
+
+        ctk.CTkLabel(
+            self.build_visual,
+            text="РЕКОМЕНДОВАННАЯ СБОРКА  •  " + hero_name.upper(),
+            text_color=TEXT,
+            font=("Segoe UI", 20, "bold")
+        ).pack(anchor="w", padx=10, pady=(10, 14))
 
         stages = {
-
-            "start_game_items":
-                "СТАРТОВЫЙ ЗАКУП",
-
-            "early_game_items":
-                "РАННЯЯ ИГРА",
-
-            "mid_game_items":
-                "СРЕДНЯЯ ИГРА",
-
-            "late_game_items":
-                "ПОЗДНЯЯ ИГРА"
+            "start_game_items": "СТАРТОВЫЕ ПРЕДМЕТЫ",
+            "early_game_items": "РАННЯЯ ИГРА",
+            "mid_game_items": "СРЕДНЯЯ ИГРА",
+            "late_game_items": "ПОЗДНЯЯ ИГРА"
         }
 
         for stage, title in stages.items():
-
-            text += f"{title}\n"
-            text += "─" * 45 + "\n"
-
-            items = self.db.popular_items(
-                data,
-                stage
-            )
-
+            items = self.db.popular_items(data, stage)
+            section = ctk.CTkFrame(self.build_visual, fg_color=CARD, corner_radius=12)
+            section.pack(fill="x", padx=8, pady=6)
+            ctk.CTkLabel(section, text=title, text_color=GOLD,
+                         font=("Segoe UI", 13, "bold")).pack(anchor="w", padx=12, pady=(10, 4))
+            row = ctk.CTkFrame(section, fg_color="transparent")
+            row.pack(anchor="w", padx=8, pady=(2, 10))
             if not items:
-
-                text += "Недостаточно статистики.\n"
-
+                ctk.CTkLabel(row, text="Недостаточно статистики", text_color=MUTED).pack(anchor="w")
             for item in items:
+                internal = next((key for key, value in self.db.items.items()
+                                 if value.get("dname") == item["name"]), None)
+                tile = ctk.CTkFrame(row, fg_color=BG, corner_radius=9)
+                tile.pack(side="left", padx=4, pady=3)
+                icon = self.load_game_icon("item", "item_" + internal if internal else "", (58, 44))
+                if icon:
+                    ctk.CTkLabel(tile, text="", image=icon).pack(padx=5, pady=(5, 1))
+                ctk.CTkLabel(tile, text=item["name"], text_color=TEXT,
+                             font=("Segoe UI", 9, "bold"), wraplength=82).pack(padx=5, pady=1)
+                ctk.CTkLabel(tile, text=str(item["cost"]) + " gold",
+                             text_color=GOLD, font=("Segoe UI", 9)).pack(padx=5, pady=(0, 5))
 
-                text += (
-                    f"   • {item['name']}"
-                    f"   —   {item['cost']} gold\n"
-                )
-
-            text += "\n"
-
-        counters = self.assistant.recommend_items(
-            self.enemies
-        )
-
+        counters = self.assistant.recommend_items(self.enemies)
         if counters:
-
-            text += "ПРЕДМЕТЫ ПРОТИВ ВРАЖЕСКОГО ПИКА\n"
-            text += "─" * 45 + "\n"
-
-            for item, enemies in counters:
-
-                text += (
-                    f"   • {item} — против "
-                    f"{', '.join(enemies)}\n"
-                )
-
-        text += (
-            "\nИсточник: OpenDota.\n"
-            "Это популярные варианты предметов, "
-            "а не обязательная последовательность покупки."
-        )
+            section = ctk.CTkFrame(self.build_visual, fg_color=CARD, corner_radius=12)
+            section.pack(fill="x", padx=8, pady=6)
+            ctk.CTkLabel(section, text="СИТУАЦИОННЫЕ ПРЕДМЕТЫ",
+                         text_color=RED, font=("Segoe UI", 13, "bold")).pack(anchor="w", padx=12, pady=8)
+            row = ctk.CTkFrame(section, fg_color="transparent")
+            row.pack(anchor="w", padx=8, pady=(0, 8))
+            for item_name, enemies in counters:
+                internal = next((key for key, value in self.db.items.items()
+                                 if value.get("dname") == item_name), None)
+                tile = ctk.CTkFrame(row, fg_color=BG, corner_radius=9)
+                tile.pack(side="left", padx=4, pady=3)
+                icon = self.load_game_icon("item", "item_" + internal if internal else "", (58, 44))
+                if icon:
+                    ctk.CTkLabel(tile, text="", image=icon).pack(padx=5, pady=(5, 1))
+                ctk.CTkLabel(tile, text=item_name, text_color=TEXT,
+                             font=("Segoe UI", 9, "bold"), wraplength=82).pack(padx=5, pady=1)
+                ctk.CTkLabel(tile, text="vs " + ", ".join(enemies),
+                             text_color=MUTED, font=("Segoe UI", 8),
+                             wraplength=100).pack(padx=5, pady=(0, 5))
 
         self.set_text(
             self.build_output,
-            text
+            "Источник: OpenDota. Популярные варианты, а не обязательная последовательность покупки."
         )
 
     # ------------------------------------
