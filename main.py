@@ -96,18 +96,29 @@ class Dota2Helper(ctk.CTk):
             return self._image_cache[key]
         name = (internal_name or '').replace('npc_dota_hero_', '').removeprefix('item_')
         folder = 'heroes' if kind == 'hero' else 'items'
-        suffix = '_full' if kind == 'hero' else ''
-        url = 'https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/' + folder + '/' + name + suffix + '.png'
-        try:
-            response = requests.get(url, timeout=5)
-            response.raise_for_status()
-            image = Image.open(BytesIO(response.content)).convert('RGBA')
-            icon = ctk.CTkImage(light_image=image, dark_image=image, size=size)
-            self._image_cache[key] = icon
-            return icon
-        except Exception:
-            self._image_cache[key] = None
-            return None
+        # Dota 2 React assets use the plain internal name (no "_full" suffix).
+        # Try both Steam CDN hostnames because availability can vary by network.
+        urls = [
+            f'https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/{folder}/{name}.png',
+            f'https://cdn.steamstatic.com/apps/dota2/images/dota_react/{folder}/{name}.png',
+        ]
+        for url in urls:
+            try:
+                response = requests.get(
+                    url,
+                    timeout=8,
+                    headers={"User-Agent": "Dota2Helper/1.1"}
+                )
+                response.raise_for_status()
+                image = Image.open(BytesIO(response.content)).convert('RGBA')
+                icon = ctk.CTkImage(light_image=image, dark_image=image, size=size)
+                self._image_cache[key] = icon
+                return icon
+            except Exception as error:
+                print(f'Не удалось загрузить иконку {kind}/{name} с {url}: {error}')
+
+        # Do not cache failures: a temporary network error should be retried later.
+        return None
 
     def render_hero_cards(self, parent, names, color):
         for child in parent.winfo_children():
