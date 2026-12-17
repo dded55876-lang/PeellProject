@@ -82,6 +82,61 @@ class Dota2Helper(ctk.CTk):
         self.after(250, self.update_live)
 
     # ------------------------------------
+    # VISUAL ASSETS
+    # ------------------------------------
+
+    def load_game_icon(self, kind, internal_name, size=(58, 42)):
+        from PIL import Image
+        from io import BytesIO
+        import requests
+        key = (kind, internal_name, size)
+        if not hasattr(self, '_image_cache'):
+            self._image_cache = {}
+        if key in self._image_cache:
+            return self._image_cache[key]
+        name = (internal_name or '').replace('npc_dota_hero_', '').removeprefix('item_')
+        folder = 'heroes' if kind == 'hero' else 'items'
+        suffix = '_full' if kind == 'hero' else ''
+        url = 'https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/' + folder + '/' + name + suffix + '.png'
+        try:
+            response = requests.get(url, timeout=5)
+            response.raise_for_status()
+            image = Image.open(BytesIO(response.content)).convert('RGBA')
+            icon = ctk.CTkImage(light_image=image, dark_image=image, size=size)
+            self._image_cache[key] = icon
+            return icon
+        except Exception:
+            self._image_cache[key] = None
+            return None
+
+    def render_hero_cards(self, parent, names, color):
+        for child in parent.winfo_children():
+            child.destroy()
+        for name in names:
+            hero = self.db.get_hero(name)
+            if not hero:
+                continue
+            card = ctk.CTkFrame(parent, fg_color=CARD, corner_radius=10)
+            card.pack(side='left', padx=5, pady=4)
+            icon = self.load_game_icon('hero', hero.get('name'), (76, 48))
+            if icon:
+                ctk.CTkLabel(card, text='', image=icon).pack(padx=5, pady=(5, 2))
+            ctk.CTkLabel(card, text=name, text_color=color, font=('Segoe UI', 10, 'bold')).pack(padx=5, pady=(0, 5))
+
+    def render_item_icons(self, parent, items):
+        for child in parent.winfo_children():
+            child.destroy()
+        for internal in items:
+            if not internal:
+                continue
+            icon = self.load_game_icon('item', internal, (48, 36))
+            tile = ctk.CTkFrame(parent, fg_color=CARD, corner_radius=8)
+            tile.pack(side='left', padx=4, pady=4)
+            if icon:
+                ctk.CTkLabel(tile, text='', image=icon).pack(padx=3, pady=(4, 0))
+            ctk.CTkLabel(tile, text=self.db.item_name(internal), text_color=TEXT, font=('Segoe UI', 9), wraplength=74).pack(padx=3, pady=(2, 4))
+
+    # ------------------------------------
     # HEADER
     # ------------------------------------
 
@@ -370,20 +425,10 @@ class Dota2Helper(ctk.CTk):
             pady=(12, 5)
         )
 
-        self.inventory_label = ctk.CTkLabel(
-            self.live,
-            text="Нет данных",
-            text_color=MUTED,
-            font=("Segoe UI", 15),
-            wraplength=800,
-            justify="left"
-        )
-
-        self.inventory_label.pack(
-            anchor="w",
-            padx=16,
-            pady=8
-        )
+        self.inventory_label = ctk.CTkFrame(self.live, fg_color="transparent")
+        self.inventory_label.pack(anchor="w", padx=12, pady=6, fill="x")
+        self.live_hero_art = ctk.CTkLabel(top, text="", width=88, height=58)
+        self.live_hero_art.pack(side="left", padx=(0, 12))
 
     def create_stat_card(
         self,
@@ -474,9 +519,8 @@ class Dota2Helper(ctk.CTk):
                 ]:
                     label.configure(text="—")
 
-                self.inventory_label.configure(
-                    text="Нет данных"
-                )
+                for child in self.inventory_label.winfo_children():
+                    child.destroy()
 
                 self.networth_source.configure(
                     text="Источник Net Worth: ожидание данных"
@@ -489,6 +533,9 @@ class Dota2Helper(ctk.CTk):
             )
 
             self.hero_label.configure(text=hero_name)
+            hero_icon = self.load_game_icon("hero", internal_name, (112, 64))
+            if hero_icon:
+                self.live_hero_art.configure(image=hero_icon, text="")
 
             seconds = int(
                 game_map.get(
@@ -527,6 +574,7 @@ class Dota2Helper(ctk.CTk):
 
             inventory_cost = 0
             inventory_names = []
+            inventory_internal = []
 
             for slot, item in items.items():
 
@@ -551,9 +599,8 @@ class Dota2Helper(ctk.CTk):
                     item_name
                 )
 
-                inventory_names.append(
-                    self.db.item_name(item_name)
-                )
+                inventory_names.append(self.db.item_name(item_name))
+                inventory_internal.append(item_name)
 
             if networth is not None:
 
@@ -621,12 +668,9 @@ class Dota2Helper(ctk.CTk):
                 text=str(player.get("denies", 0))
             )
 
-            self.inventory_label.configure(
-                text=(
-                    "   •   ".join(inventory_names)
-                    or "Инвентарь пуст"
-                )
-            )
+            self.render_item_icons(self.inventory_label, inventory_internal)
+            if not inventory_internal:
+                ctk.CTkLabel(self.inventory_label, text="Инвентарь пуст", text_color=MUTED).pack(anchor="w")
 
         except Exception as error:
 
@@ -714,35 +758,12 @@ class Dota2Helper(ctk.CTk):
             padx=10
         )
 
-        self.allies_label = ctk.CTkLabel(
-            self.draft,
-            text="СОЮЗНИКИ: —",
-            text_color=GREEN,
-            font=("Segoe UI", 15, "bold"),
-            wraplength=850,
-            justify="left"
-        )
-
-        self.allies_label.pack(
-            anchor="w",
-            padx=20,
-            pady=8
-        )
-
-        self.enemies_label = ctk.CTkLabel(
-            self.draft,
-            text="ПРОТИВНИКИ: —",
-            text_color=RED,
-            font=("Segoe UI", 15, "bold"),
-            wraplength=850,
-            justify="left"
-        )
-
-        self.enemies_label.pack(
-            anchor="w",
-            padx=20,
-            pady=8
-        )
+        ctk.CTkLabel(self.draft, text="СОЮЗНИКИ", text_color=GREEN, font=("Segoe UI", 14, "bold")).pack(anchor="w", padx=16, pady=(10, 0))
+        self.allies_label = ctk.CTkFrame(self.draft, fg_color="transparent")
+        self.allies_label.pack(anchor="w", padx=12, fill="x")
+        ctk.CTkLabel(self.draft, text="ПРОТИВНИКИ", text_color=RED, font=("Segoe UI", 14, "bold")).pack(anchor="w", padx=16, pady=(10, 0))
+        self.enemies_label = ctk.CTkFrame(self.draft, fg_color="transparent")
+        self.enemies_label.pack(anchor="w", padx=12, fill="x")
 
         ctk.CTkButton(
             self.draft,
@@ -820,17 +841,8 @@ class Dota2Helper(ctk.CTk):
 
     def update_draft_labels(self):
 
-        self.allies_label.configure(
-            text="СОЮЗНИКИ: " + (
-                ", ".join(self.allies) or "—"
-            )
-        )
-
-        self.enemies_label.configure(
-            text="ПРОТИВНИКИ: " + (
-                ", ".join(self.enemies) or "—"
-            )
-        )
+        self.render_hero_cards(self.allies_label, self.allies, GREEN)
+        self.render_hero_cards(self.enemies_label, self.enemies, RED)
 
     def clear_draft(self):
 
@@ -949,20 +961,10 @@ class Dota2Helper(ctk.CTk):
             padx=8
         )
 
-        self.build_output = ctk.CTkTextbox(
-            self.build,
-            fg_color=BG,
-            font=("Segoe UI", 16),
-            text_color=TEXT,
-            wrap="word"
-        )
-
-        self.build_output.pack(
-            fill="both",
-            expand=True,
-            padx=16,
-            pady=12
-        )
+        self.build_visual = ctk.CTkScrollableFrame(self.build, fg_color=BG, corner_radius=12)
+        self.build_visual.pack(fill="both", expand=True, padx=16, pady=(12, 4))
+        self.build_output = ctk.CTkTextbox(self.build, fg_color=BG, font=("Segoe UI", 13), text_color=MUTED, wrap="word", height=100)
+        self.build_output.pack(fill="x", padx=16, pady=(4, 12))
 
         self.set_text(
             self.build_output,
