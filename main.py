@@ -668,9 +668,12 @@ class Dota2Helper(ctk.CTk):
                 text=str(player.get("denies", 0))
             )
 
-            self.render_item_icons(self.inventory_label, inventory_internal)
-            if not inventory_internal:
-                ctk.CTkLabel(self.inventory_label, text="Инвентарь пуст", text_color=MUTED).pack(anchor="w")
+            inventory_key = tuple(inventory_internal)
+            if getattr(self, "_last_inventory_icons", None) != inventory_key:
+                self._last_inventory_icons = inventory_key
+                self.render_item_icons(self.inventory_label, inventory_internal)
+                if not inventory_internal:
+                    ctk.CTkLabel(self.inventory_label, text="Инвентарь пуст", text_color=MUTED).pack(anchor="w")
 
         except Exception as error:
 
